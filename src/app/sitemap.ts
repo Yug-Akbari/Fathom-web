@@ -2,6 +2,10 @@ import { MetadataRoute } from 'next'
 import { db } from '@/lib/firebase'
 import { collection, getDocs } from 'firebase/firestore'
 
+// Force dynamic generation so new products added in the database appear immediately in sitemap.xml
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://www.fathomstore.in'
   const today = new Date()
@@ -17,26 +21,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     {
       url: `${baseUrl}/shop`,
       lastModified: today,
-      changeFrequency: 'weekly',
-      priority: 0.8,
+      changeFrequency: 'daily',
+      priority: 0.9,
     },
     {
       url: `${baseUrl}/about`,
       lastModified: today,
       changeFrequency: 'monthly',
-      priority: 0.5,
+      priority: 0.7,
     },
     {
       url: `${baseUrl}/contact`,
       lastModified: today,
       changeFrequency: 'monthly',
-      priority: 0.5,
+      priority: 0.7,
     },
     {
       url: `${baseUrl}/cart`,
       lastModified: today,
       changeFrequency: 'monthly',
-      priority: 0.3,
+      priority: 0.5,
     },
     {
       url: `${baseUrl}/privacy-policy`,
@@ -69,15 +73,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const productsSnapshot = await getDocs(collection(db, 'products'))
-    productPages = productsSnapshot.docs.map((doc) => ({
-      url: `${baseUrl}/product/${doc.id}`,
-      lastModified: today,
-      changeFrequency: 'weekly' as const,
-      priority: 0.7,
-    }))
+    productPages = productsSnapshot.docs
+      .filter((doc) => {
+        const data = doc.data()
+        return data.isActive !== false
+      })
+      .map((doc) => {
+        const data = doc.data()
+        let lastMod = today
+        if (data.updatedAt) {
+          const parsed = new Date(data.updatedAt)
+          if (!isNaN(parsed.getTime())) lastMod = parsed
+        } else if (data.createdAt) {
+          const parsed = new Date(data.createdAt)
+          if (!isNaN(parsed.getTime())) lastMod = parsed
+        }
+
+        return {
+          url: `${baseUrl}/product/${doc.id}`,
+          lastModified: lastMod,
+          changeFrequency: 'weekly' as const,
+          priority: 0.8,
+        }
+      })
   } catch (error) {
     console.error('Sitemap: Failed to fetch products from Firebase', error)
-    // Falls back to static pages only — sitemap still works
   }
 
   return [...staticPages, ...productPages]

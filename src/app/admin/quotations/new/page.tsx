@@ -63,14 +63,8 @@ function calculateItemTotal(item: quotationItem, quotationType: "Quotation" | "Q
   return Math.round(base * 100) / 100;
 }
 
-interface quotationFormProps {
-  editId?: string;
-  params?: any;
-  searchParams?: any;
-}
-
-export default function NewquotationPage(props: quotationFormProps = {}) {
-  const editId = props?.editId;
+export default function NewquotationPage(props: any) {
+  const editId: string | undefined = props?.editId;
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);

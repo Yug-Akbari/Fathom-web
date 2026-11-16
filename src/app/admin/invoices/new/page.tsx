@@ -66,11 +66,8 @@ function calculateItemTotal(item: InvoiceItem, invoiceType: "Tax Invoice" | "Inv
   return Math.round(withGst * 100) / 100;
 }
 
-interface InvoiceFormProps {
-  editId?: string;
-}
-
-export default function NewInvoicePage({ editId }: InvoiceFormProps = {}) {
+export default function NewInvoicePage(props: any) {
+  const editId: string | undefined = props?.editId;
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
