@@ -8,11 +8,8 @@ import {
   Search,
   Plus,
   FileText,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
   DollarSign,
-  TrendingUp,
+  Receipt,
   X,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +17,6 @@ import {
   Eye,
   Edit,
   Trash2,
-  MoreHorizontal,
 } from "lucide-react";
 import { db } from "@/lib/firebase";
 import {
@@ -60,7 +56,6 @@ interface quotation {
   shippingAddress: string;
   paymentMode: string;
   dueDate: string;
-  amountPaid: number;
   items: quotationItem[];
   transportCharges: number;
   unloadingCharges: number;
@@ -69,8 +64,6 @@ interface quotation {
   totalDiscount: number;
   totalGst: number;
   grandTotal: number;
-  pendingAmount: number;
-  status: "Paid" | "Partial" | "Pending";
   createdAt: any;
   updatedAt: any;
 }
@@ -83,9 +76,8 @@ export default function quotationsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [typeFilter, setTypeFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Real-time Firebase listener
@@ -99,13 +91,6 @@ export default function quotationsPage() {
       setIsLoading(false);
     });
     return () => unsubscribe();
-  }, []);
-
-  // Close action menu on outside click
-  useEffect(() => {
-    const handleClick = () => setOpenMenuId(null);
-    document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
   }, []);
 
   // Filtered quotations
@@ -133,25 +118,35 @@ export default function quotationsPage() {
         if (invDate > to) return false;
       }
 
-      // Status
-      if (statusFilter !== "All" && inv.status !== statusFilter) return false;
+      // Quotation Type
+      if (typeFilter !== "All") {
+        const isNoGst =
+          inv.quotationType === "Quotation (No GST)" ||
+          (!inv.quotationType && inv.gstApplicable === false);
+        if (typeFilter === "Quotation" && isNoGst) return false;
+        if (typeFilter === "Quotation (No GST)" && !isNoGst) return false;
+      }
 
       return true;
     });
-  }, [quotations, searchTerm, dateFrom, dateTo, statusFilter]);
+  }, [quotations, searchTerm, dateFrom, dateTo, typeFilter]);
 
   // Stats (computed from ALL quotations, not filtered)
   const stats = useMemo(() => {
     const total = quotations.length;
-    const paid = quotations.filter((i) => i.status === "Paid").length;
-    const partial = quotations.filter((i) => i.status === "Partial").length;
-    const pending = quotations.filter((i) => i.status === "Pending").length;
-    const revenue = quotations.reduce((sum, i) => sum + (i.amountPaid || 0), 0);
-    const outstanding = quotations.reduce(
-      (sum, i) => sum + (i.pendingAmount || 0),
+    const totalAmount = quotations.reduce(
+      (sum, i) => sum + (i.grandTotal || 0),
       0
     );
-    return { total, paid, partial, pending, revenue, outstanding };
+    const gstCount = quotations.filter(
+      (i) =>
+        !(
+          i.quotationType === "Quotation (No GST)" ||
+          (!i.quotationType && i.gstApplicable === false)
+        )
+    ).length;
+    const noGstCount = total - gstCount;
+    return { total, totalAmount, gstCount, noGstCount };
   }, [quotations]);
 
   // Pagination
@@ -165,7 +160,7 @@ export default function quotationsPage() {
     setSearchTerm("");
     setDateFrom("");
     setDateTo("");
-    setStatusFilter("All");
+    setTypeFilter("All");
     setCurrentPage(1);
   };
 
@@ -205,21 +200,6 @@ export default function quotationsPage() {
     },
   };
 
-  const statusBadge = (status: string) => {
-    const styles: Record<string, string> = {
-      Paid: "bg-green-50 text-green-700 border-green-200",
-      Partial: "bg-amber-50 text-amber-700 border-amber-200",
-      Pending: "bg-red-50 text-red-700 border-red-200",
-    };
-    return (
-      <span
-        className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase border ${styles[status] || "bg-gray-50 text-gray-600 border-gray-200"}`}
-      >
-        {status}
-      </span>
-    );
-  };
-
   return (
     <motion.div
       variants={containerVariants}
@@ -234,7 +214,7 @@ export default function quotationsPage() {
       >
         <div>
           <h1 className="text-3xl font-poppins font-bold text-primary mb-1">
-            quotation Management
+            Quotation Management
           </h1>
           <p className="text-gray-500 text-sm">
             Create and manage customer quotations • Live from Firebase
@@ -245,14 +225,14 @@ export default function quotationsPage() {
           className="flex items-center gap-2 bg-accent hover:bg-[#c5a130] text-white font-bold text-sm tracking-wide px-6 py-3 rounded-lg transition-colors shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          Create quotation
+          Create Quotation
         </Link>
       </motion.div>
 
       {/* Stats Cards */}
       <motion.div
         variants={itemVariants}
-        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-4"
       >
         {/* Total */}
         <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex flex-col">
@@ -272,98 +252,57 @@ export default function quotationsPage() {
           </span>
         </div>
 
-        {/* Paid */}
-        <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex flex-col">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="w-7 h-7 rounded-lg bg-green-50 flex items-center justify-center">
-              <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />
-            </div>
-            <span className="text-[10px] font-bold tracking-[0.15em] uppercase text-green-600">
-              Paid
-            </span>
-          </div>
-          <span className="text-3xl font-poppins font-bold text-primary">
-            {stats.paid.toLocaleString()}
-          </span>
-          <div className="w-full bg-gray-100 rounded-full h-1 mt-2">
-            <div
-              className="bg-green-500 h-1 rounded-full transition-all"
-              style={{
-                width: `${stats.total > 0 ? (stats.paid / stats.total) * 100 : 0}%`,
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Partial */}
-        <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex flex-col">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center">
-              <Clock className="w-3.5 h-3.5 text-amber-600" />
-            </div>
-            <span className="text-[10px] font-bold tracking-[0.15em] uppercase text-amber-600">
-              Partial
-            </span>
-          </div>
-          <span className="text-3xl font-poppins font-bold text-primary">
-            {stats.partial.toLocaleString()}
-          </span>
-          <span className="text-[11px] text-gray-400 mt-1">
-            Awaiting balance
-          </span>
-        </div>
-
-        {/* Pending */}
-        <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex flex-col">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="w-7 h-7 rounded-lg bg-red-50 flex items-center justify-center">
-              <AlertCircle className="w-3.5 h-3.5 text-red-600" />
-            </div>
-            <span className="text-[10px] font-bold tracking-[0.15em] uppercase text-red-600">
-              Pending
-            </span>
-          </div>
-          <span className="text-3xl font-poppins font-bold text-primary">
-            {stats.pending.toLocaleString()}
-          </span>
-          <span className="text-[11px] text-gray-400 mt-1">
-            Action required
-          </span>
-        </div>
-
-        {/* Revenue */}
+        {/* Total Quoted Amount */}
         <div className="bg-white rounded-xl p-5 border border-l-4 border-accent/30 border-l-accent shadow-sm flex flex-col">
           <div className="flex items-center gap-2 mb-3">
             <div className="w-7 h-7 rounded-lg bg-accent/10 flex items-center justify-center">
               <DollarSign className="w-3.5 h-3.5 text-accent" />
             </div>
             <span className="text-[10px] font-bold tracking-[0.15em] uppercase text-accent">
-              Revenue
+              Total Amount
             </span>
           </div>
           <span className="text-2xl font-poppins font-bold text-primary">
-            {formatCurrency(stats.revenue)}
+            {formatCurrency(stats.totalAmount)}
           </span>
           <span className="text-[11px] text-gray-400 mt-1">
-            All-time billing
+            All-time quoted value
           </span>
         </div>
 
-        {/* Outstanding */}
-        <div className="bg-white rounded-xl p-5 border border-l-4 border-gray-200 border-l-primary shadow-sm flex flex-col">
+        {/* GST Quotations */}
+        <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center">
-              <TrendingUp className="w-3.5 h-3.5 text-primary" />
+            <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center">
+              <Receipt className="w-3.5 h-3.5 text-amber-600" />
             </div>
-            <span className="text-[10px] font-bold tracking-[0.15em] uppercase text-primary">
-              Outstanding
+            <span className="text-[10px] font-bold tracking-[0.15em] uppercase text-amber-600">
+              With GST
             </span>
           </div>
-          <span className="text-2xl font-poppins font-bold text-primary">
-            {formatCurrency(stats.outstanding)}
+          <span className="text-3xl font-poppins font-bold text-primary">
+            {stats.gstCount.toLocaleString()}
           </span>
           <span className="text-[11px] text-gray-400 mt-1">
-            Pending collection
+            Tax quotations
+          </span>
+        </div>
+
+        {/* Non-GST Quotations */}
+        <div className="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex flex-col">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center">
+              <FileText className="w-3.5 h-3.5 text-gray-500" />
+            </div>
+            <span className="text-[10px] font-bold tracking-[0.15em] uppercase text-gray-500">
+              No GST
+            </span>
+          </div>
+          <span className="text-3xl font-poppins font-bold text-primary">
+            {stats.noGstCount.toLocaleString()}
+          </span>
+          <span className="text-[11px] text-gray-400 mt-1">
+            Non-GST quotations
           </span>
         </div>
       </motion.div>
@@ -417,27 +356,26 @@ export default function quotationsPage() {
             />
           </div>
 
-          {/* Status Filter */}
+          {/* Type Filter */}
           <div className="relative">
             <select
-              value={statusFilter}
+              value={typeFilter}
               onChange={(e) => {
-                setStatusFilter(e.target.value);
+                setTypeFilter(e.target.value);
                 setCurrentPage(1);
               }}
               className="appearance-none px-4 pr-10 py-2.5 bg-gray-50 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-accent font-semibold"
             >
-              <option value="All">All Statuses</option>
-              <option value="Paid">Paid</option>
-              <option value="Partial">Partial</option>
-              <option value="Pending">Pending</option>
+              <option value="All">All Types</option>
+              <option value="Quotation">With GST</option>
+              <option value="Quotation (No GST)">No GST</option>
             </select>
             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
           </div>
         </div>
 
         {/* Clear */}
-        {(searchTerm || dateFrom || dateTo || statusFilter !== "All") && (
+        {(searchTerm || dateFrom || dateTo || typeFilter !== "All") && (
           <button
             onClick={clearFilters}
             className="flex items-center gap-1 mt-3 text-sm font-semibold text-gray-500 hover:text-primary transition-colors"
@@ -470,12 +408,6 @@ export default function quotationsPage() {
                   Items
                 </th>
                 <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] uppercase text-gray-400">
-                  Pending
-                </th>
-                <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] uppercase text-gray-400">
-                  Status
-                </th>
-                <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] uppercase text-gray-400">
                   Date
                 </th>
                 <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] uppercase text-gray-400 text-right">
@@ -486,7 +418,7 @@ export default function quotationsPage() {
             <tbody className="divide-y divide-gray-50">
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-16 text-center">
+                  <td colSpan={6} className="px-6 py-16 text-center">
                     <div className="flex flex-col items-center gap-3 text-gray-400">
                       <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin" />
                       <span className="text-sm font-semibold">
@@ -497,7 +429,7 @@ export default function quotationsPage() {
                 </tr>
               ) : paginatedquotations.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-16 text-center">
+                  <td colSpan={6} className="px-6 py-16 text-center">
                     <div className="flex flex-col items-center gap-3 text-gray-400">
                       <FileText className="w-12 h-12 opacity-30" />
                       <span className="text-sm font-semibold">
@@ -591,20 +523,6 @@ export default function quotationsPage() {
                           </span>
                         </span>
                       </td>
-
-                      {/* Pending */}
-                      <td className="px-6 py-5">
-                        {(inv.pendingAmount || 0) > 0 ? (
-                          <span className="font-semibold text-red-600">
-                            {formatFullCurrency(inv.pendingAmount)}
-                          </span>
-                        ) : (
-                          <span className="text-gray-300">—</span>
-                        )}
-                      </td>
-
-                      {/* Status */}
-                      <td className="px-6 py-5">{statusBadge(inv.status)}</td>
 
                       {/* Date */}
                       <td className="px-6 py-5 text-gray-500 whitespace-nowrap text-sm">

@@ -97,7 +97,6 @@ export default function NewquotationPage(props: any) {
   // Payment
   const [paymentMode, setPaymentMode] = useState("Card");
   const [dueDate, setDueDate] = useState("");
-  const [amountPaid, setAmountPaid] = useState(0);
 
   // Line items
   const [items, setItems] = useState<quotationItem[]>([{ ...emptyItem }]);
@@ -156,7 +155,6 @@ export default function NewquotationPage(props: any) {
           setCustomerGst(data.customerGst || "");
           setPaymentMode(data.paymentMode || "Card");
           setDueDate(data.dueDate || "");
-          setAmountPaid(data.amountPaid || 0);
           setItems(
             data.items?.length > 0 ? data.items : [{ ...emptyItem }]
           );
@@ -192,16 +190,14 @@ export default function NewquotationPage(props: any) {
       Math.round(
         (subtotal + totalGst) * 100
       ) / 100;
-    const pendingAmount = Math.max(0, grandTotal - amountPaid);
 
     return {
       updatedItems,
       subtotal: Math.round(subtotal * 100) / 100,
       totalGst: Math.round(totalGst * 100) / 100,
       grandTotal,
-      pendingAmount: Math.round(pendingAmount * 100) / 100,
     };
-  }, [items, amountPaid, quotationType]);
+  }, [items, quotationType]);
 
   const updateItem = (
     index: number,
@@ -230,12 +226,6 @@ export default function NewquotationPage(props: any) {
     return `QUO-${num}`;
   };
 
-  const determineStatus = (): "Paid" | "Partial" | "Pending" => {
-    if (amountPaid >= calculations.grandTotal && calculations.grandTotal > 0) return "Paid";
-    if (amountPaid > 0) return "Partial";
-    return "Pending";
-  };
-
   const buildquotationData = () => {
     const isGst = quotationType === "Quotation";
     return {
@@ -260,14 +250,11 @@ export default function NewquotationPage(props: any) {
       customerGst: isGst ? customerGst : "",
       paymentMode,
       dueDate,
-      amountPaid,
       items: calculations.updatedItems,
       termsAndConditions: termsList.filter(t => t.trim() !== "").join('\n'),
       subtotal: calculations.subtotal,
       totalGst: calculations.totalGst,
       grandTotal: calculations.grandTotal,
-      pendingAmount: calculations.pendingAmount,
-      status: determineStatus(),
       showBankDetails,
       showSignature,
       updatedAt: serverTimestamp(),
@@ -665,29 +652,14 @@ export default function NewquotationPage(props: any) {
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className={labelClass}>Due Date</label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Amount Paid</label>
-                <input
-                  type="number"
-                  value={amountPaid}
-                  onChange={(e) =>
-                    setAmountPaid(parseFloat(e.target.value) || 0)
-                  }
-                  placeholder="0.00"
-                  min={0}
-                  className={inputClass}
-                />
-              </div>
+            <div>
+              <label className={labelClass}>Due Date</label>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className={inputClass}
+              />
             </div>
 
             {/* Bank Details Checkbox */}
@@ -1024,7 +996,7 @@ export default function NewquotationPage(props: any) {
 
           <div className="border-t border-accent/20 mt-5 pt-5 flex-1 flex flex-col justify-end">
             <span className="text-[10px] font-bold tracking-[0.25em] uppercase text-accent mb-1">
-              Grand Total Amount
+              Total Amount
             </span>
             <div className="flex items-baseline gap-2">
               <span className="text-4xl font-poppins font-bold text-primary">

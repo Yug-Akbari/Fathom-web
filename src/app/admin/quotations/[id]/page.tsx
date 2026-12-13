@@ -3,10 +3,10 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Printer, Download, ArrowLeft, Edit, Trash2, CheckCircle, XCircle, Mail } from "lucide-react";
+import { Printer, ArrowLeft, Edit, Trash2, Mail } from "lucide-react";
 import Image from "next/image";
 import { db } from "@/lib/firebase";
-import { doc, getDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, deleteDoc } from "firebase/firestore";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 
@@ -41,7 +41,6 @@ interface quotation {
   shippingAddress: string;
   paymentMode: string;
   dueDate: string;
-  amountPaid: number;
   items: quotationItem[];
   transportCharges: number;
   unloadingCharges: number;
@@ -50,8 +49,6 @@ interface quotation {
   subtotal: number;
   totalGst: number;
   grandTotal: number;
-  pendingAmount: number;
-  status: "Paid" | "Partial" | "Pending";
   showBankDetails?: boolean;
   showSignature?: boolean;
   createdAt: any;
@@ -176,32 +173,6 @@ export default function quotationPreviewPage() {
     }
   };
 
-  const handleMarkPaid = async () => {
-    try {
-      await updateDoc(doc(db, "quotations", quotationId), {
-        status: "Paid",
-        amountPaid: quotation?.grandTotal || 0,
-        pendingAmount: 0,
-      });
-      setquotation((prev) => prev ? { ...prev, status: "Paid", amountPaid: prev.grandTotal, pendingAmount: 0 } : prev);
-    } catch (error) {
-      console.error("Error updating status:", error);
-    }
-  };
-
-  const handleMarkNotPaid = async () => {
-    try {
-      await updateDoc(doc(db, "quotations", quotationId), {
-        status: "Pending",
-        amountPaid: 0,
-        pendingAmount: quotation?.grandTotal || 0,
-      });
-      setquotation((prev) => prev ? { ...prev, status: "Pending", amountPaid: 0, pendingAmount: prev.grandTotal } : prev);
-    } catch (error) {
-      console.error("Error updating status:", error);
-    }
-  };
-
   const formatCurrency = (amount: number) => {
     return `₹${(amount || 0).toLocaleString("en-IN", {
       minimumFractionDigits: 2,
@@ -291,23 +262,6 @@ export default function quotationPreviewPage() {
           Back to quotations
         </button>
         <div className="flex items-center gap-3">
-          {quotation.status !== "Paid" ? (
-            <button
-              onClick={handleMarkPaid}
-              className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-bold hover:bg-green-700 transition-colors"
-            >
-              <CheckCircle className="w-4 h-4" />
-              Mark as Paid
-            </button>
-          ) : (
-            <button
-              onClick={handleMarkNotPaid}
-              className="flex items-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-bold hover:bg-orange-600 transition-colors"
-            >
-              <XCircle className="w-4 h-4" />
-              Mark as Not Paid
-            </button>
-          )}
           <button
             onClick={handleManualSendEmail}
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700 transition-colors"
@@ -505,24 +459,12 @@ export default function quotationPreviewPage() {
 
                 <div className="mt-6">
                   <div className="bg-[#fcfaf5] px-6 py-4 rounded-lg flex justify-between items-center border border-[#f0e8cb]">
-                    <span className="font-extrabold text-[#7a641f] text-sm">Grand Total:</span>
+                    <span className="font-extrabold text-[#7a641f] text-sm">Total Amount:</span>
                     <span className="text-2xl font-black text-[#7a641f]">{formatCurrency(quotation.grandTotal)}</span>
                   </div>
                   <p className="text-[8px] tracking-[0.05em] text-gray-400 text-center mt-3 uppercase font-medium">
                     {amountInWords(quotation.grandTotal)}
                   </p>
-                </div>
-
-                {/* Amount Paid / Pending section */}
-                <div className="mt-6 px-2 space-y-2 border-t border-gray-100 pt-4">
-                   <div className="flex justify-between text-green-700 font-medium">
-                     <span>Amount Paid:</span>
-                     <span>{formatCurrency(quotation.amountPaid || 0)}</span>
-                   </div>
-                   <div className="flex justify-between text-red-600 font-bold">
-                     <span>Balance Due:</span>
-                     <span>{formatCurrency(quotation.pendingAmount || 0)}</span>
-                   </div>
                 </div>
               </div>
             </div>
